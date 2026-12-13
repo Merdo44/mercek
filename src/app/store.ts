@@ -52,9 +52,9 @@ export interface Task {
   scope: 'doc' | 'side';
   /** Side operations with the same name here do not run twice at once. */
   only?: string;
-  /** Waits for a job at Higgsfield, so it counts towards the limit on those. */
+  /** Counts towards the active background generation limit. */
   job?: boolean;
-  /** Stops watching. A job already submitted keeps running at Higgsfield. */
+  /** Cancels the running request. */
   cancel?: () => void;
 }
 export const tasks = signal<Task[]>([]);
@@ -64,7 +64,7 @@ export const tasks = signal<Task[]>([]);
  * next edit, videos, exports) stays usable: an operation reads all it needs at the click that starts it.
  */
 export const locked = computed(() => tasks.value.some((t) => t.scope === 'doc'));
-/** How many jobs may be waited for at once beside the editor. Each one keeps asking Higgsfield for its status. */
+/** How many background generation tasks may run at once beside the editor. */
 const MAX_JOBS = 6;
 
 export interface FoundText {
@@ -102,7 +102,7 @@ export const dialog = signal<Dialog>(null);
 export interface TaskHandle {
   set(status: string): void;
   signal: AbortSignal;
-  /** Called once the operation's job is on its way to Higgsfield. */
+  /** Called once the operation's request has completed. */
   sent?: () => void;
 }
 
@@ -668,7 +668,7 @@ export function patchLayer(id: string, patch: Partial<Layer>) {
     const l = d.layers.find((x) => x.id === id);
     if (!l) return;
     Object.assign(l, patch);
-    // Any change to placement means the layer is no longer the file Higgsfield has.
+    // Any change to placement means the layer is no longer an untouched source file.
     if ('x' in patch || 'y' in patch || 'scale' in patch || 'rot' in patch || 'blob' in patch) l.remote = 'remote' in patch ? patch.remote : undefined;
     if (l.kind === 'text' && l.text) Object.assign(l, measureText(l.text));
   });
@@ -793,7 +793,7 @@ export function ticket() {
   return {
     check() {
       const now = project.value;
-      if (!now || now.id !== id || now.current !== node) throw new Error('Bu sırada başka bir sürüme geçildiği için sonuç uygulanmadı. Üretilen dosya hesabındaki üretimlerde duruyor.');
+      if (!now || now.id !== id || now.current !== node) throw new Error('Bu sırada başka bir sürüme geçildiği için sonuç uygulanmadı.');
     },
   };
 }

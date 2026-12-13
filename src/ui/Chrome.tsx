@@ -3,22 +3,61 @@ import { signal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ctx2d } from '../img/canvas';
 import type { Layer } from '../app/model';
-import { credits, refreshBalance, selBox, separateBlock, separateLayers, separatePlan } from '../app/ops';
+import { selBox, separateBlock, separateLayers, separatePlan } from '../app/ops';
 import { deleteLayers, downloadLayer, duplicateLayer, mergeDown, mergeVisible, reorderLayer, showLayers } from '../app/media';
 import { storage } from '../app/persist';
 import { sizeLabel } from '../app/models';
+import { connection } from '../gemini/client';
 import { FAVICON } from '../icon';
 import {
-  activeLayer, actualSize, canRedo, canUndo, children, commit, dialog, doc, fitView, goTo, layerPicks, mutate, patchLayer, peekCanvas, pickedLayers, project, redo, redrawTick,
-  runTask, safely, strip, tasks, theme, toasts, toggleTheme, tool, undo, updateProject, view, viewport, zoomAt, type Tool,
+  activeLayer,
+  actualSize,
+  canRedo,
+  canUndo,
+  children,
+  commit,
+  dialog,
+  doc,
+  fitView,
+  goTo,
+  layerPicks,
+  mutate,
+  patchLayer,
+  peekCanvas,
+  pickedLayers,
+  project,
+  redo,
+  redrawTick,
+  runTask,
+  safely,
+  strip,
+  tasks,
+  theme,
+  toast,
+  toasts,
+  toggleTheme,
+  tool,
+  undo,
+  updateProject,
+  view,
+  viewport,
+  zoomAt,
+  type Tool,
 } from '../app/store';
 import { Btn, CostButton, fmtCredits, frozen, Icon, useElapsed, type QuoteReq } from './common';
 
 export function TopBar() {
   const p = project.value;
-  const c = credits.value;
+  const conn = connection.value;
   const zoom = Math.round(view.value.zoom * (window.devicePixelRatio || 1) * 100);
   const centre = () => [viewport.value.w / 2, viewport.value.h / 2] as const;
+  const connTip =
+    conn.state === 'connected'
+      ? `Gemini API bağlı (${conn.source === 'browser' ? 'Tarayıcı anahtarı' : '.env GEMINI_API_KEY'}) — Ayarlar için tıkla`
+      : conn.state === 'loading'
+        ? 'Gemini API bağlantısı kontrol ediliyor...'
+        : `${conn.error ?? 'Gemini API bağlı değil'} — Anahtar girmek için tıkla`;
+
   return (
     <header class="topbar">
       <div class="group" {...frozen()}>
@@ -47,23 +86,30 @@ export function TopBar() {
         )}
       </div>
       <div class="group end">
-        <button type="button" class={`credits ${c.state}`} data-tip={c.state === 'error' ? c.error : 'Bakiyeyi yenile'} onClick={refreshBalance}>
-          <Icon name="coin" size={16} />
-          {c.value != null ? (
-            <>
-              {fmtCredits(c.value)}
-              <span class="unit"> kredi</span>
-            </>
-          ) : c.state === 'loading' ? 'Bakiye okunuyor' : c.state === 'error' ? 'Bağlantı yok' : 'Bakiye'}
+        <button
+          type="button"
+          class={`credits ${conn.state === 'connected' ? 'ok' : conn.state === 'loading' ? 'loading' : 'error'}`}
+          data-tip={connTip}
+          onClick={() => (dialog.value = { type: 'connection' })}
+        >
+          <span class="dot" />
+          {conn.state === 'connected' ? 'Bağlı' : conn.state === 'loading' ? 'Doğrulanıyor...' : 'Bağlantı yok'}
         </button>
-        <Btn kind="accent" icon="film" disabled={!p} tip="Fotoğrafı videoya çevir" onClick={() => (dialog.value = { type: 'animate' })}>
+        <Btn
+          kind="solid"
+          icon="film"
+          class="blocked"
+          aria-disabled={true}
+          tip="Video üretimi (Canlandır) Gemini Nano Banana görsel modelleriyle desteklenmiyor"
+          onClick={() => toast('Video üretimi (Canlandır) Gemini Nano Banana görsel modelleriyle desteklenmiyor.')}
+        >
           Canlandır
         </Btn>
         <Btn kind="solid" icon="export" disabled={!p} tip="Dışa aktar" keys="Ctrl+E" onClick={() => (dialog.value = { type: 'export' })}>
           Dışa aktar
         </Btn>
         <Btn icon={theme.value === 'dark' ? 'sun' : 'moon'} tip={theme.value === 'dark' ? 'Açık tema' : 'Koyu tema'} onClick={toggleTheme} />
-        <Btn icon="plug" tip="Bağlantı" onClick={() => (dialog.value = { type: 'connection' })} />
+        <Btn icon="settings" tip="Gemini API Ayarları" onClick={() => (dialog.value = { type: 'connection' })} />
       </div>
     </header>
   );
@@ -132,7 +178,6 @@ export function Layers() {
   const top = [...d.layers].reverse();
   const picked = pickedLayers.value;
   const many = picked.length > 1;
-  // Ctrl or Cmd adds or drops one layer, Shift takes everything between the active layer and this one.
   const pick = (e: MouseEvent, id: string) => {
     if (e.shiftKey && idx >= 0 && act !== id) {
       const a = idx;
@@ -237,12 +282,12 @@ export function Layers() {
   );
 }
 
-/** Which tab of the strip is open. Kept outside the component so hiding the strip does not reset it. */
 const historyTab = signal<'versions' | 'videos'>('versions');
 
 export function History() {
   const p = project.value;
-  const tab = historyTab.value;
+  const hasVideos = (p?.videos?.length ?? 0) > 0;
+  const tab = hasVideos ? historyTab.value : 'versions';
   const setTab = (v: 'versions' | 'videos') => (historyTab.value = v);
   const list = useRef<HTMLDivElement>(null);
   const current = p?.current;
@@ -253,7 +298,6 @@ export function History() {
   const nodes = strip.value;
   const kids = children.value;
   const nextBranch = (id: string) => {
-    // Cycle through the versions that were made from this one.
     const list = kids[id] ?? [];
     const on = nodes.find((n) => n.parent === id)?.id;
     const next = list[(list.indexOf(on ?? '') + 1) % list.length];
@@ -265,9 +309,11 @@ export function History() {
         <button type="button" class={tab === 'versions' ? 'on' : ''} onClick={() => setTab('versions')}>
           Sürümler
         </button>
-        <button type="button" class={tab === 'videos' ? 'on' : ''} onClick={() => setTab('videos')}>
-          Videolar{p.videos.length ? ` ${p.videos.length}` : ''}
-        </button>
+        {hasVideos && (
+          <button type="button" class={tab === 'videos' ? 'on' : ''} onClick={() => setTab('videos')}>
+            Videolar {p.videos.length}
+          </button>
+        )}
       </div>
       <div class="strip" ref={list} {...(tab === 'versions' ? frozen() : {})}>
         {tab === 'versions' &&
@@ -289,7 +335,6 @@ export function History() {
               )}
             </button>
           ))}
-        {tab === 'videos' && !p.videos.length && <p class="empty">Henüz video yok</p>}
         {tab === 'videos' &&
           p.videos.map((v) => (
             <button type="button" class="ver" onClick={() => (dialog.value = { type: 'animate', videoId: v.id })} data-tip={v.prompt}>
@@ -316,7 +361,7 @@ function TaskRow({ id }: { id: string }) {
       <b>{t.title}</b>
       <span>{t.status}</span>
       <span class="dim mono">{elapsed}</span>
-      <Btn icon="x" tip="İzlemeyi bırak. Gönderilmiş iş Higgsfield'de sürer" onClick={t.cancel} />
+      <Btn icon="x" tip="İşlemi iptal et" onClick={t.cancel} />
     </div>
   );
 }

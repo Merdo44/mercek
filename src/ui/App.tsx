@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { invert } from '../img/mask';
 import { addReference, copyImage, deleteLayers, duplicateLayer, incomingImage, mergeDown, openFile, openUrl, reorderLayer } from '../app/media';
-import { refreshBalance } from '../app/ops';
+import { checkConnection, connection } from '../gemini/client';
 import { init as initPersist, listProjects, type ProjectSummary } from '../app/persist';
 import {
   activeLayer, activeLayerObj, actualSize, brushSize, commitSoon, compare, dialog, doc, editingText, fitView, initTheme, locked, openProject, patchLayer, project,
@@ -137,15 +137,21 @@ function Welcome() {
     const [f] = await pickFiles('image/*', false);
     if (f) runTask('Fotoğraf açılıyor', () => openFile(f, f.name));
   };
+  const conn = connection.value;
   return (
     <div class="welcome">
       <div class="actions">
-        <Btn kind="accent" icon="image" onClick={() => (dialog.value = { type: 'open' })}>
-          Higgsfield'den seç
-        </Btn>
-        <Btn kind="solid" icon="upload" onClick={pick}>
+        <Btn kind="accent" icon="upload" onClick={pick}>
           Bilgisayardan yükle
         </Btn>
+        <Btn kind="solid" icon="link" onClick={() => (dialog.value = { type: 'open' })}>
+          Adresten aç
+        </Btn>
+        {conn.state === 'disconnected' && (
+          <Btn kind="solid" icon="key" onClick={() => (dialog.value = { type: 'connection' })}>
+            Gemini API anahtarı gir
+          </Btn>
+        )}
       </div>
       <p class="dim">
         <Icon name="link" size={15} /> Fotoğrafı sürükleyip bırakabilir, bir görseli ya da adresini yapıştırabilirsin
@@ -167,7 +173,7 @@ export function App() {
   useEffect(() => {
     initTheme();
     initPersist();
-    refreshBalance();
+    checkConnection();
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('paste', onPaste);

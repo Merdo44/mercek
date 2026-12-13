@@ -1,10 +1,9 @@
 // Shared UI pieces: icons, buttons with tooltips, form controls and the
-// button that shows a real quoted price before a paid operation.
+// Gemini action button that checks API connection state before running edits.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren, JSX } from 'preact';
-import { quoteImage, quoteVideo } from '../hf/tools';
-import { credits, PriceChanged } from '../app/ops';
-import { locked, toast } from '../app/store';
+import { connection } from '../gemini/client';
+import { dialog, locked, toast } from '../app/store';
 
 const PATHS: Record<string, string> = {
   move: 'M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3',
@@ -27,6 +26,8 @@ const PATHS: Record<string, string> = {
   sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
   moon: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',
   plug: 'M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0zM12 17v5',
+  settings: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.1a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+  key: 'M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4',
   eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
   eyeOff: 'M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3 3.9M6.5 6.6C3.7 8.5 2 12 2 12s3.5 7 10 7a10 10 0 0 0 4-.9M9.9 9.9a3 3 0 0 0 4.2 4.2',
   lock: 'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4',
@@ -98,7 +99,6 @@ export function Tooltips() {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const over = (e: Event) => {
-      // A finger has no hover; a tooltip there would only show up after the tap it explains.
       if ((e as PointerEvent).pointerType === 'touch') return;
       const el = (e.target as HTMLElement).closest?.('[data-tip]') as HTMLElement | null;
       clearTimeout(timer);
@@ -138,7 +138,7 @@ export function Tooltips() {
 /** Marks a region that changes the picture as untouchable while an operation holds the picture. */
 export const frozen = () => (locked.value ? ({ inert: true } as Record<string, unknown>) : {});
 
-export function Section({ title, children, action, hold }: { title: string; children: ComponentChildren; action?: ComponentChildren; /** Its controls change the picture. */ hold?: boolean }) {
+export function Section({ title, children, action, hold }: { title: string; children: ComponentChildren; action?: ComponentChildren; hold?: boolean }) {
   return (
     <section class="sec" {...(hold ? frozen() : {})}>
       <header>
@@ -160,11 +160,9 @@ export function Field({ label, children }: { label: string; children: ComponentC
 }
 
 export function Slider({ label, value, min, max, step = 1, unit = '', onInput, onDone }: { label: string; value: number; min: number; max: number; step?: number; unit?: string; onInput: (v: number) => void; onDone?: () => void }) {
-  // The number beside the slider can be clicked and typed over.
   const [typed, setTyped] = useState<string | null>(null);
   const whole = Number.isInteger(step);
   const shown = whole ? String(Math.round(value)) : value.toFixed(1);
-  // Leaving the field applies the value once; Escape, or an apply that already ran, makes the blur that follows do nothing.
   const closed = useRef(false);
   const apply = () => {
     if (typed == null || closed.current) return;
@@ -172,7 +170,6 @@ export function Slider({ label, value, min, max, step = 1, unit = '', onInput, o
     const n = Number(typed.replace(',', '.').replace(/[^0-9.-]/g, ''));
     setTyped(null);
     if (!/\d/.test(typed) || !Number.isFinite(n)) return;
-    // The slider only knows values on its step, so a typed one goes to the nearest.
     onInput(Math.min(max, Math.max(min, min + Math.round((n - min) / step) * step)));
     onDone?.();
   };
@@ -233,21 +230,9 @@ export interface QuoteReq {
   count: number;
 }
 
-const quoteCache = new Map<string, { at: number; credits: number }>();
-
-async function unitPrice(r: QuoteReq): Promise<number> {
-  const key = r.kind + JSON.stringify(r.params);
-  const hit = quoteCache.get(key);
-  if (hit && Date.now() - hit.at < 120000) return hit.credits;
-  const q = await (r.kind === 'image' ? quoteImage : quoteVideo)(r.params);
-  quoteCache.set(key, { at: Date.now(), credits: q.credits });
-  return q.credits;
-}
-
 /**
- * The only way a paid operation starts. It asks Higgsfield for the price of
- * the exact request, shows it on the button, and runs only on a click. With no
- * verified price the button stays disabled: no price is ever made up.
+ * Action button for Gemini AI operations. Verifies that a valid GEMINI_API_KEY
+ * is active (otherwise opens the API settings dialog) and triggers the edit.
  */
 export function CostButton({
   requests,
@@ -260,91 +245,50 @@ export function CostButton({
 }: {
   requests: QuoteReq[] | null;
   label: string;
-  /** Why the operation cannot run yet. Shown as a tooltip, and as a message when the button is pressed anyway. */
   disabled?: string | false;
   kind?: 'accent' | 'solid';
-  /** What the button does, when its label alone leaves that open. */
   tip?: string;
-  /** The operation leaves the picture alone (a video, an export file), so it can start while another one runs. */
   side?: boolean;
-  /** Gets the quoted price of one result per request, and the number of results that price was shown for. */
   onRun: (units: number[], counts: number[]) => Promise<unknown>;
 }) {
-  const [quoted, setQuoted] = useState<{ key: string; units: number[] } | null>(null);
-  const [error, setError] = useState('');
   const [running, setRunning] = useState(false);
-  const [nonce, setNonce] = useState(0);
-  const key = requests ? JSON.stringify(requests) : '';
-  const seq = useRef(0);
-  // The request the button stands for right now; a run that started on an earlier one must not write its price here.
-  const keyNow = useRef(key);
-  keyNow.current = key;
-  useEffect(() => {
-    setQuoted(null);
-    setError('');
-    if (!requests) return;
-    const mine = ++seq.current;
-    const timer = setTimeout(async () => {
-      try {
-        const u = await Promise.all(requests.map(unitPrice));
-        if (seq.current === mine) setQuoted({ key, units: u });
-      } catch (e: any) {
-        if (seq.current === mine) setError(e?.message ?? 'Maliyet doğrulanamadı.');
-      }
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [key, nonce]);
-
-  // Prices belong to one exact request; a quote for an earlier request is never shown for a new one.
-  const units = quoted && quoted.key === key ? quoted.units : null;
-  const total = units && requests ? units.reduce((s, u, i) => s + u * requests[i].count, 0) : null;
-  const bal = credits.value.value;
-  const short = total != null && bal != null && total > bal;
+  const conn = connection.value;
   const busy = running || (!side && locked.value);
-  const blocked = disabled || (short ? `Bakiye yetersiz (${fmtCredits(total!)} kredi gerekiyor)` : '');
+  const noKey = conn.state === 'disconnected';
+  const blocked = disabled || (noKey ? 'Önce Gemini API anahtarı gir (Ayarları açmak için tıkla)' : '');
 
   const run = async () => {
-    if (blocked) return toast(blocked);
-    if (!units || !requests || busy) return;
+    if (disabled) return toast(disabled);
+    if (noKey) {
+      toast('Önce geçerli bir Gemini API anahtarı gir.');
+      dialog.value = { type: 'connection' };
+      return;
+    }
+    if (!requests || busy) return;
     setRunning(true);
     try {
-      await onRun(units, requests.map((r) => r.count));
-      // A side operation hands the button back as soon as its job is on its way. The price is asked again first,
-      // so a second job is approved on a price shown for it, not on a click that was meant for the first.
-      if (side) {
-        for (const r of requests) quoteCache.delete(r.kind + JSON.stringify(r.params));
-        setNonce((n) => n + 1);
-      }
+      await onRun(
+        requests.map(() => 0),
+        requests.map((r) => r.count),
+      );
     } catch (e: any) {
-      if (e instanceof PriceChanged || e?.name === 'PriceChanged') {
-        // The refused price is the exact one for what would be sent (references and frames included),
-        // so a button for a single request shows it for the next click. Otherwise the prices are asked again.
-        if (requests.length === 1 && typeof e.credits === 'number' && keyNow.current === key) setQuoted({ key, units: [e.credits] });
-        else {
-          quoteCache.clear();
-          setNonce((n) => n + 1);
-        }
-        toast('Fiyat değişti. Yeni fiyatı görüp tekrar onayla.', 'error');
-      } else toast(e?.message ?? String(e), 'error');
+      toast(e?.message ?? String(e), 'error');
     } finally {
       setRunning(false);
     }
   };
 
-  if (error)
-    return (
-      <div class="cost" data-tip={error}>
-        <button type="button" class={`btn ${kind} wide`} disabled>
-          Maliyet doğrulanamadı
-        </button>
-        <Btn icon="refresh" tip="Maliyeti yeniden sor" onClick={() => setNonce((n) => n + 1)} />
-      </div>
-    );
-  // The button always says what it does and what it costs. Why it cannot run is in the tooltip.
-  const text = !requests ? label.charAt(0).toLocaleUpperCase('tr') + label.slice(1) : `${total == null ? '…' : fmtCredits(total)} krediye ${label}`;
+  const text = label.charAt(0).toLocaleUpperCase('tr') + label.slice(1);
   return (
     <div class="cost" data-tip={blocked || tip || undefined}>
-      <button type="button" class={`btn ${kind} wide ${blocked ? 'blocked' : ''}`} disabled={!blocked && (!units || busy)} aria-disabled={!!blocked} onClick={run}>
+      <button
+        type="button"
+        class={`btn ${kind} wide ${blocked ? 'blocked' : ''}`}
+        disabled={!blocked && (!requests || busy || conn.state === 'loading')}
+        aria-disabled={!!blocked}
+        onClick={run}
+      >
+        <Icon name="wand" size={16} />
         {text}
       </button>
     </div>

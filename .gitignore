@@ -4,3 +4,7 @@ dev/.state/
 test-results/
 *.log
 release/
+.env
+.env.*
+!.env.example
+package-lock.json

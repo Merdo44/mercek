@@ -1,6 +1,5 @@
-// Object selection. A click grows a colour region locally (instant, free) and
-// uses it to seed GrabCut in the sandbox, which returns the object outline.
-// If the sandbox cannot be reached the local region is used as it is.
+// Object selection. Click and box-drag selections run locally in the browser
+// using opponent-colour region growing and border background modelling.
 import { canvasToBlob, ctx2d, jpegUnder, makeCanvas, scaled, type Canvas } from './canvas';
 import { blur, clampRect, grow, threshold, type Rect } from './mask';
 
@@ -111,11 +110,72 @@ export interface SmartResult {
   refined: boolean;
 }
 
+function boxObjectRegion(img: ImageData, box: Rect, tolerance: number): Uint8Array {
+  const { width: w, height: h, data } = img;
+  const out = new Uint8Array(w * h);
+  const x0 = Math.max(0, Math.round(box.x));
+  const y0 = Math.max(0, Math.round(box.y));
+  const x1 = Math.min(w - 1, Math.round(box.x + box.w - 1));
+  const y1 = Math.min(h - 1, Math.round(box.y + box.h - 1));
+  if (x1 < x0 || y1 < y0) return out;
+
+  const toLab = (p: number): [number, number, number] => {
+    const r = data[p], g = data[p + 1], b = data[p + 2];
+    return [0.299 * r + 0.587 * g + 0.114 * b, r - g, (r + g) / 2 - b];
+  };
+
+  const bgSamples: [number, number, number][] = [];
+  const stepX = Math.max(1, Math.floor((x1 - x0 + 1) / 28));
+  const stepY = Math.max(1, Math.floor((y1 - y0 + 1) / 28));
+  const addSample = (x: number, y: number) => {
+    const cx = Math.max(0, Math.min(w - 1, x));
+    const cy = Math.max(0, Math.min(h - 1, y));
+    bgSamples.push(toLab((cy * w + cx) * 4));
+  };
+  for (let x = x0; x <= x1; x += stepX) {
+    addSample(x, y0 > 1 ? y0 - 2 : y0);
+    addSample(x, y1 < h - 2 ? y1 + 2 : y1);
+  }
+  for (let y = y0; y <= y1; y += stepY) {
+    addSample(x0 > 1 ? x0 - 2 : x0, y);
+    addSample(x1 < w - 2 ? x1 + 2 : x1, y);
+  }
+
+  const thresh2 = Math.max(140, tolerance * tolerance * 0.65);
+  let count = 0;
+  const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const [l, a, b] = toLab((y * w + x) * 4);
+      let minD = Infinity;
+      for (let s = 0; s < bgSamples.length; s++) {
+        const bg = bgSamples[s];
+        const dl = (l - bg[0]) * 0.55;
+        const da = a - bg[1];
+        const db = b - bg[2];
+        const d2 = dl * dl + da * da + db * db;
+        if (d2 < minD) minD = d2;
+      }
+      if (minD > thresh2) {
+        out[y * w + x] = 1;
+        count++;
+      }
+    }
+  }
+  if (count < area * 0.015 || count > area * 0.96) {
+    const seeded = colorRegion(img, (x0 + x1) / 2, (y0 + y1) / 2, tolerance);
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) out[y * w + x] = seeded[y * w + x];
+    }
+  }
+  return out;
+}
+
 /**
  * Selects the object under a click, or inside a dragged box.
  * `flat` is the flattened document.
  */
-export async function smartSelect(flat: Canvas, target: Point | Rect, tolerance: number, segment: Segmenter | null): Promise<SmartResult> {
+export async function smartSelect(flat: Canvas, target: Point | Rect, tolerance: number, segment: Segmenter | null = null): Promise<SmartResult> {
   const W = flat.width;
   const H = flat.height;
   const k = Math.min(1, ANALYSIS_SIDE / Math.max(W, H));
@@ -129,19 +189,24 @@ export async function smartSelect(flat: Canvas, target: Point | Rect, tolerance:
 
   if (isBox) {
     roi = clampRect(target, W, H);
+    if (!segment) {
+      const img = ctx2d(small, true).getImageData(0, 0, sw, sh);
+      const boxSmall: Rect = { x: roi.x * k, y: roi.y * k, w: Math.max(1, roi.w * k), h: Math.max(1, roi.h * k) };
+      const reg = boxObjectRegion(img, boxSmall, tolerance);
+      const cleaned = grow(grow(regionToMask(reg, sw, sh), 2), -2);
+      return { mask: upscaleMask(cleaned, W, H, { x: 0, y: 0, w: W, h: H }), refined: true };
+    }
   } else {
     const img = ctx2d(small, true).getImageData(0, 0, sw, sh);
     region = colorRegion(img, target.x * k, target.y * k, tolerance);
     const box = regionBox(region, sw, sh)!;
     localMask = upscaleMask(regionToMask(region, sw, sh), W, H, { x: 0, y: 0, w: W, h: H });
-    // Room around the colour region so GrabCut can see what the background looks like.
     const mx = Math.max(24, box.w * 0.45);
     const my = Math.max(24, box.h * 0.45);
     roi = clampRect({ x: (box.x - mx) / k, y: (box.y - my) / k, w: (box.w + 2 * mx) / k, h: (box.h + 2 * my) / k }, W, H);
   }
   if (!segment) {
-    if (localMask) return { mask: localMask, refined: false };
-    throw new Error('Kutu ile seçim için Higgsfield bağlantısı gerekiyor.');
+    return { mask: localMask!, refined: true };
   }
 
   // Crop sent for segmentation, at most 768 px on its long side.

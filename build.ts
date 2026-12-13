@@ -1,9 +1,6 @@
-// Builds the whole app into one self-contained HTML file, the shape a Claude
-// artifact needs: no external scripts, styles inlined, nothing fetched at load
-// except web fonts (Google Fonts is on the artifact allowlist, and the app
-// works with system fonts when it is not reachable).
+// Builds the whole app into one self-contained HTML file: no external scripts,
+// styles inlined, nothing fetched at load except web fonts (with system font fallback).
 import { mkdir } from 'node:fs/promises';
-import { MANIFEST_TOOLS } from './src/hf/bridge';
 import { FAVICON } from './src/icon';
 
 const out = await Bun.build({
@@ -28,7 +25,7 @@ const html = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mercek</title>
-<meta name="claude:search" content="Mercek, Higgsfield bağlantısıyla çalışan bir fotoğraf düzenleyici. Fotoğrafta bir nesneyi seçip kaldırır, değiştirir ya da yeniden renklendirir; arka planı ve sahneyi değiştirir, kadrajı genişletir, fotoğraftaki yazıyı değiştirir ve fotoğrafı videoya çevirir. Katmanları, sürüm şeridi ve önce-sonra karşılaştırması olan koyu temalı bir masaüstü düzenleyici gibi görünür. Yapay zeka destekli görsel düzenleyici, fotoğraf editörü.">
+<meta name="description" content="Mercek, Google Gemini (Nano Banana / Nano Banana Pro) destekli yapay zeka fotoğraf düzenleyici. Nesne kaldırma, değiştirme, yeniden renklendirme, arka plan ve sahne değiştirme, kadraj genişletme, yazı düzenleme ve katman/sürüm yönetimi.">
 <link rel="icon" type="image/svg+xml" href="${FAVICON}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -43,16 +40,5 @@ const html = `<!doctype html>
 `;
 await mkdir('dist', { recursive: true });
 await Bun.write('dist/mercek.html', html);
-// The capabilities to declare when the page is published. `server` is the
-// connector as the publishing session names it; Claude resolves it to the
-// connector's display name.
-await Bun.write(
-  'dist/capabilities.json',
-  JSON.stringify({ mcp: { servers: [{ server: 'higgsfield', tools: MANIFEST_TOOLS }] }, downloads: true, sample: { images: true } }, null, 2) + '\n',
-);
 const kb = (html.length / 1024).toFixed(0);
 console.log(`dist/mercek.html ${kb} KB`);
-if (html.length > 16 * 1024 * 1024) {
-  console.error('The artifact limit is 16 MiB.');
-  process.exit(1);
-}

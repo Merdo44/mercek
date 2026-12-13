@@ -401,7 +401,7 @@ function TextPanel() {
       </Section>
       {detect && (
         <Section title="Yazıları bul">
-          <Btn kind="solid" class="wide" icon="wand" tip="Claude fotoğrafı okur. Higgsfield kredisi harcamaz, Claude kullanımından düşer" onClick={() => runTask('Yazı algılama', detectText)}>
+          <Btn kind="solid" class="wide" icon="wand" tip="Gemini fotoğraftaki yazıları algılar ve konumlarını işaretler" onClick={() => runTask('Yazı algılama', detectText)}>
             Yazıları algıla
           </Btn>
           {found && !found.length && <p class="hint">Yazı bulunamadı</p>}

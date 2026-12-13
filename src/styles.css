@@ -74,9 +74,13 @@ h2, h3, p { margin: 0; }
 .title:hover, .title:focus { border-color: var(--line); outline: none; background: var(--panel2); }
 .zoom { background: none; border: 0; min-width: 52px; padding: 6px 4px; border-radius: 6px; cursor: pointer; font-variant-numeric: tabular-nums; }
 .zoom:hover { background: var(--panel2); }
-.credits { display: flex; align-items: center; gap: 6px; background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 5px 11px 5px 8px; cursor: pointer; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; margin-right: 4px; }
-.credits svg { color: var(--accent); }
-.credits.error { color: var(--danger); }
+.credits { display: flex; align-items: center; gap: 7px; background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px 5px 10px; cursor: pointer; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; margin-right: 4px; }
+.credits .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex: none; }
+.credits.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); background: color-mix(in srgb, var(--ok) 12%, var(--panel2)); }
+.credits.ok .dot { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+.credits.error { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, var(--line)); }
+.credits.error .dot { background: var(--danger); }
+.credits.loading { color: var(--dim); }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: 7px; background: none; cursor: pointer; font-weight: 500; white-space: nowrap; text-decoration: none; color: var(--text); flex: none; }
 .btn.sq { width: 32px; padding: 0; }
@@ -148,7 +152,7 @@ h3 { font-size: 12px; font-weight: 600; letter-spacing: 0.01em; overflow: hidden
 .field.slider button.num { background: none; border: 0; padding: 3px 0; border-radius: 5px; cursor: text; }
 .field.slider button.num:hover { color: var(--text); }
 .field.slider input.num { padding: 2px 4px; color: var(--text); }
-input[type='text'], input[type='url'], input[type='number'], select, textarea, .lname:is(input) { background: var(--panel2); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; width: 100%; min-width: 0; user-select: text; }
+input[type='text'], input[type='password'], input[type='url'], input[type='number'], select, textarea, .lname:is(input) { background: var(--panel2); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; width: 100%; min-width: 0; user-select: text; }
 textarea { resize: vertical; min-height: 34px; line-height: 1.35; }
 select { height: 32px; padding: 0 6px; }
 input[type='color'] { width: 34px; height: 32px; padding: 2px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel2); flex: none; cursor: pointer; }

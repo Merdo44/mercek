@@ -7,7 +7,6 @@ import { ctx2d, makeCanvas, type Canvas } from '../img/canvas';
 import { combine, emptyMask, outline, polygonMask, rectMask, strokeMask, tint, type Rect } from '../img/mask';
 import { diff, type Diff } from '../img/composite';
 import { smartSelect } from '../img/select';
-import { grabCut } from '../hf/transport';
 import { addTextLayer, foundTexts } from '../app/ops';
 import { incomingImage } from '../app/media';
 import type { Layer } from '../app/model';
@@ -597,13 +596,12 @@ export function Workspace() {
         const pid = project.value?.id;
         const nid = project.value?.current;
         const flat = await flatten(d);
-        const res = await smartSelect(flat, target, tolerance.value, grabCut);
+        const res = await smartSelect(flat, target, tolerance.value);
         // The answer belongs to the picture it was asked for; on any other it is dropped.
         const now = doc.value;
         if (project.value?.id !== pid || !now) return;
         if (project.value?.current !== nid || now.w !== d.w || now.h !== d.h) return toast('Bu sırada fotoğraf değişti, nesneyi yeniden seç.');
         selection.value = combine(selection.value, res.mask, mode);
-        if (!res.refined) toast('Bulut seçimi kullanılamadı, benzer renkli bölge seçildi.');
       };
       runTask('Nesne seçimi', pick, { side: true, only: 'select' });
     }

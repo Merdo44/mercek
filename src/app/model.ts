@@ -1,7 +1,7 @@
 // Document model. A project is a tree of versions; each version holds a full
 // layered document, and layers point at bitmaps by key so versions share pixels.
 
-/** An id Higgsfield accepts in `medias[].value`: an upload's media id or a job id. */
+/** Optional remote media identifier retained for saved project compatibility. */
 export interface Remote {
   value: string;
   url?: string;
@@ -36,7 +36,7 @@ export interface Layer {
   h: number;
   blob?: string;
   text?: TextProps;
-  /** Present only while the layer is exactly the file Higgsfield has. */
+  /** Optional remote source reference. */
   remote?: Remote;
   /** Shared by the alternative results of one request ("Seçenek N"). Only one layer of a group shows at a time. */
   group?: string;
@@ -125,7 +125,7 @@ export function baseLayer(d: Doc): Layer | null {
   return d.layers.findLast((l) => isPlain(l, d) && l.visible && l.opacity >= 1) ?? d.layers.findLast((l) => isPlain(l, d) && l.visible && l.opacity > 0) ?? null;
 }
 
-/** The id Higgsfield already has for this document, when it is a single untouched image. */
+/** Remote reference of this document when it is a single untouched image. */
 export function docRemote(d: Doc): Remote | null {
   const visible = d.layers.filter((l) => l.visible);
   if (visible.length !== 1) return null;

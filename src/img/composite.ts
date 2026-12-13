@@ -3,10 +3,10 @@
 import { cloneCanvas, ctx2d, makeCanvas, scaled, type Canvas } from './canvas';
 import { bbox, blur, clampRect, grow, threshold, type Rect } from './mask';
 
-/** Aspect ratios Nano Banana 3 accepts. */
+/** Aspect ratios supported by Gemini Nano Banana (gemini-2.5-flash-image & gemini-3-pro-image-preview). */
 export const RATIOS: [string, number][] = [
   ['1:1', 1], ['3:2', 3 / 2], ['2:3', 2 / 3], ['4:3', 4 / 3], ['3:4', 3 / 4], ['4:5', 4 / 5], ['5:4', 5 / 4],
-  ['9:16', 9 / 16], ['16:9', 16 / 9], ['21:9', 21 / 9], ['4:1', 4], ['1:4', 1 / 4], ['8:1', 8], ['1:8', 1 / 8],
+  ['9:16', 9 / 16], ['16:9', 16 / 9], ['21:9', 21 / 9],
 ];
 
 export function nearestRatio(w: number, h: number): { name: string; value: number; exact: boolean } {
@@ -322,6 +322,22 @@ export function alphaMask(src: Canvas): Canvas {
   const img = ctx.getImageData(0, 0, out.width, out.height);
   const d = img.data;
   for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = 255;
+  ctx.putImageData(img, 0, 0);
+  return out;
+}
+
+/** Converts a white-on-black silhouette image into an alpha mask canvas. */
+export function luminanceMask(src: Canvas): Canvas {
+  const out = cloneCanvas(src);
+  const ctx = ctx2d(out, true);
+  const img = ctx.getImageData(0, 0, out.width, out.height);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    const a = Math.max(0, Math.min(255, Math.round(((lum - 24) * 255) / 206)));
+    d[i] = d[i + 1] = d[i + 2] = 255;
+    d[i + 3] = a;
+  }
   ctx.putImageData(img, 0, 0);
   return out;
 }

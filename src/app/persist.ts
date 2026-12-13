@@ -2,7 +2,7 @@
 // leaves their browser. When the frame the page runs in does not allow
 // IndexedDB, `storage` says so and projects live for the session only.
 import { signal } from '@preact/signals';
-import { okUrl } from '../hf/tools';
+import { okUrl } from '../gemini/client';
 import type { Project, VideoItem } from './model';
 
 export const storage = signal<'checking' | 'browser' | 'none'>('checking');
